@@ -16,6 +16,10 @@ const mergeUpdate = mergician({ appendArrays: true });
  */
 export function applyUpdate(doc: unknown, target: string, update: JsonValue): void {
   for (const selectors of matchPaths(doc, target)) {
+    if (selectors.length === 0) {
+      updateRoot(doc, update);
+      continue;
+    }
     const resolved = resolveParent(doc, selectors);
     if (!resolved) continue;
     const { parent, key } = resolved;
@@ -39,5 +43,20 @@ export function applyUpdate(doc: unknown, target: string, update: JsonValue): vo
       // Target resolved to a primitive (or missing): overwrite with a clone.
       container[key] = structuredClone(update);
     }
+  }
+}
+
+/**
+ * The root (`$`) has no parent container, so it is updated in place: the
+ * merged result is written back onto the existing root object/array.
+ */
+function updateRoot(doc: unknown, update: JsonValue): void {
+  if (Array.isArray(doc)) {
+    const clone = structuredClone(update);
+    if (Array.isArray(clone)) doc.push(...clone);
+    else doc.push(clone);
+  } else if (doc && typeof doc === 'object' && update && typeof update === 'object') {
+    const merged = mergeUpdate(doc, structuredClone(update) as object);
+    Object.assign(doc, merged);
   }
 }
