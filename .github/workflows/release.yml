@@ -7,11 +7,15 @@ name: Release
 #   2. tag that commit  `git tag v0.1.2` and push the tag
 #   3. this workflow runs the full gate, then WAITS for manual approval on the
 #      `release` environment before it creates the GitHub Release and publishes
-#      to npm (if NPM_TOKEN is set)
+#      to npm via trusted publishing (OIDC, no stored token)
 #
 # The tag MUST match the version in package.json; the workflow fails otherwise.
-# One-time setup: repo Settings -> Environments -> `release` -> add required
-# reviewers (that is the approval gate).
+# One-time setup:
+#   - repo Settings -> Environments -> `release` -> add required reviewers
+#     (that is the approval gate)
+#   - npmjs.com -> package Settings -> Trusted Publisher -> GitHub Actions:
+#     owner Hailong-am, repo openapi-overlaykit, workflow release.yml,
+#     environment release
 
 on:
   push:
@@ -60,11 +64,7 @@ jobs:
     environment: release
     permissions:
       contents: write # create the GitHub Release
-      id-token: write # npm provenance (OIDC)
-    env:
-      # Lifted to job scope so the publish/skip step `if:` conditions can read it
-      # (a step's own `env` is not available to its own `if:`).
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      id-token: write # npm trusted publishing + provenance (OIDC)
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,12 +101,11 @@ jobs:
             --title "$GITHUB_REF_NAME" \
             --generate-notes
 
-      - name: Publish to npm (with provenance)
-        if: ${{ env.NPM_TOKEN != '' }}
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --provenance --access public
+      # Trusted publishing needs npm >= 11.5.1; Node 22 ships an older npm.
+      - name: Update npm
+        run: npm install -g npm@^11.5.1
 
-      - name: Note when npm publish is skipped
-        if: ${{ env.NPM_TOKEN == '' }}
-        run: echo "::notice::NPM_TOKEN secret not set — GitHub Release created, npm publish skipped."
+      # Authenticates through OIDC (see the one-time setup above). Provenance is
+      # generated automatically for trusted publishes.
+      - name: Publish to npm
+        run: npm publish --access public
