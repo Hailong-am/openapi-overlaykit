@@ -318,3 +318,31 @@ test('matchPaths: wildcard over paths returns one selector per path item', () =>
   assert.equal(paths.length, 3);
   for (const p of paths) assert.equal(p[0], 'paths');
 });
+
+test('update: a root ($) target merges into the document (Structured Overlay)', () => {
+  const doc = {
+    openapi: '3.1.0',
+    info: { title: 'Pets', version: '1.0.0' },
+    paths: { '/pets': { get: {} } },
+  };
+  const out = applyOverlay(doc, {
+    overlay: '1.0.0',
+    info: { title: 'Structured Overlay', version: '1.0.0' },
+    actions: [
+      {
+        target: '$',
+        update: {
+          servers: [{ url: 'https://api.example.com' }],
+          paths: { '/pets': { get: { 'x-rate-limit': 100 } } },
+        },
+      },
+    ],
+  });
+  assert.deepEqual(out, {
+    openapi: '3.1.0',
+    info: { title: 'Pets', version: '1.0.0' },
+    paths: { '/pets': { get: { 'x-rate-limit': 100 } } },
+    servers: [{ url: 'https://api.example.com' }],
+  });
+  assert.deepEqual(doc.paths['/pets'].get, {});
+});
